@@ -1,17 +1,32 @@
 # culture-illustro-API-requirments
 Loose guide on operable API for frontend according to Figma designs
+# Culture Illustro API Documentation
 **Version:** 1.0  
 **Last Updated:** February 16, 2026
 
 ## Table of Contents
-1. [Authentication](#authentication)
-2. [Admin/Moderator APIs](#admin-moderator-apis)
-3. [User Management](#user-management)
-4. [Content Moderation](#content-moderation)
-5. [Activity Logs](#activity-logs)
-6. [Email Templates](#email-templates)
-7. [Analytics & Dashboard](#analytics-dashboard)
-8. [User Application APIs](#user-application-apis-pending)
+1. [Admin Authentication](#authentication)
+2. [Admin User Management](#user-management)
+3. [Admin Content Moderation](#content-moderation)
+4. [Admin Activity Logs](#activity-logs)
+5. [Admin Email Templates](#email-templates)
+6. [Admin Analytics & Dashboard](#analytics--dashboard)
+7. [User Authentication](#user-authentication)
+8. [Image Generation](#image-generation)
+9. [User Profile & Credits](#user-profile--credits)
+10. [Subscription & Billing](#subscription--billing)
+11. [API Keys Management](#api-keys-management)
+12. [User Settings](#user-settings)
+13. [Enterprise APIs](#enterprise-apis)
+14. [Blog & Content](#blog--content)
+15. [FAQ & Help](#faq--help)
+16. [Company Information](#company-information)
+17. [Notifications](#notifications)
+18. [Additional Endpoints](#additional-missing-endpoints)
+19. [Error Handling](#error-response-format)
+20. [Authentication Details](#authentication)
+21. [Rate Limiting](#rate-limiting)
+22. [Pagination](#pagination)
 
 ---
 
@@ -3258,110 +3273,6 @@ file: (binary)
 
 ---
 
-## Collections & Favorites (MISSING - Need to Add)
-
-### Create Collection
-**Endpoint:** `POST /api/collections`
-
-**Point of Use:** Creations page - Save to collection button
-
-**Request:**
-```json
-{
-  "name": "string",
-  "description": "string (optional)",
-  "isPublic": "boolean"
-}
-```
-
-**Expected Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "collection": {
-      "id": "string",
-      "name": "string",
-      "description": "string",
-      "isPublic": "boolean",
-      "itemCount": 0,
-      "createdAt": "ISO 8601 timestamp"
-    }
-  },
-  "message": "Collection created successfully"
-}
-```
-
-**Status Codes:**
-- `201 Created` - Collection created
-- `400 Bad Request` - Invalid name
-- `401 Unauthorized` - Not authenticated
-- `500 Internal Server Error` - Server error
-
----
-
-### Add Creation to Collection
-**Endpoint:** `POST /api/collections/{collectionId}/items`
-
-**Point of Use:** Creations page - Save to collection
-
-**Request:**
-```json
-{
-  "creationId": "string"
-}
-```
-
-**Expected Response:**
-```json
-{
-  "success": true,
-  "message": "Creation added to collection"
-}
-```
-
-**Status Codes:**
-- `200 OK` - Added to collection
-- `400 Bad Request` - Creation already in collection
-- `401 Unauthorized` - Not authenticated
-- `404 Not Found` - Collection or creation not found
-- `500 Internal Server Error` - Server error
-
----
-
-### Get User Collections
-**Endpoint:** `GET /api/collections`
-
-**Point of Use:** Collections page (if implemented)
-
-**Expected Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "collections": [
-      {
-        "id": "string",
-        "name": "string",
-        "description": "string",
-        "isPublic": "boolean",
-        "itemCount": "number",
-        "thumbnail": "string (URL of first item)",
-        "createdAt": "ISO 8601 timestamp",
-        "updatedAt": "ISO 8601 timestamp"
-      }
-    ]
-  }
-}
-```
-
-**Status Codes:**
-- `200 OK` - Collections retrieved
-- `401 Unauthorized` - Not authenticated
-- `500 Internal Server Error` - Server error
-
----
-
 ## Notifications
 
 ### Get Notifications
@@ -4238,7 +4149,3 @@ Endpoints that return lists support pagination with the following parameters:
    - Track API performance metrics
    - Implement error tracking (Sentry, Rollbar)
    - Set up alerts for anomalies
-
----
-
-**End of Admin/Moderator API Documentation**
