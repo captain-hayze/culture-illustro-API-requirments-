@@ -1,4 +1,4 @@
-# culture-illustro-API-requirments-
+# culture-illustro-API-requirments
 Loose guide on operable API for frontend according to Figma designs
 **Version:** 1.0  
 **Last Updated:** February 16, 2026
