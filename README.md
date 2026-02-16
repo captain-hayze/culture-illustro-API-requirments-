@@ -1,65 +1,27 @@
-# Culture Illustro API Flow Guide
+# culture-illustro-API-requirments
+Loose guide on operable API for frontend according to Figma designs
 **Version:** 1.0  
 **Last Updated:** February 16, 2026
 
-This guide shows you the ACTUAL order of API calls as a user navigates through the app, with all the mock data currently used in the frontend.
+## Table of Contents
+## Table of Contents
+1. [Authentication](#authentication)
+2. [Image Generation](#image-generation)
+3. [User Profile & Credits](#user-profile--credits)
+4. [Subscription & Billing](#subscription--billing)
+5. [API Keys Management](#api-keys-management)
+6. [Enterprise APIs](#enterprise-apis)
+7. [Blog & Content](#blog--content)
+8. [FAQ & Help](#faq--help)
 
----
 
-## 🚀 App Startup Flow
 
-### 1. First Request: Check Authentication
+## User Authentication
 
-**Endpoint:** `GET /api/auth/verify`
-
-**When:** App loads, before showing any content
-
-**Headers:**
-```
-Authorization: Bearer <token from localStorage>
-```
-
-**What Happens:**
-- If token exists → Validate it
-- If valid → Show dashboard
-- If invalid/missing → Show login page
-
-**Response (Valid Token):**
-```json
-{
-  "success": true,
-  "data": {
-    "user": {
-      "id": "string",
-      "email": "string",
-      "fullName": "string",
-      "avatar": "string (optional)",
-      "role": "user | enterprise"
-    }
-  }
-}
-```
-
-**Response (Invalid Token):**
-```json
-{
-  "success": false,
-  "error": {
-    "code": "UNAUTHORIZED",
-    "message": "Invalid or expired token"
-  }
-}
-```
-
----
-
-## 🔐 Login/Signup Flow
-
-### Option A: User Signs Up
-
+### User Registration
 **Endpoint:** `POST /api/auth/signup`
 
-**Point of Use:** `/app/(auth)/signup/page.tsx`
+**Point of Use:** Signup Page (`/app/(auth)/signup/page.tsx`)
 
 **Request:**
 ```json
@@ -71,16 +33,14 @@ Authorization: Bearer <token from localStorage>
 }
 ```
 
-**Current Mock Validation:**
+**Current Mock Logic:**
 ```javascript
-// In the app right now:
-// - Email must be valid format
-// - Password must be min 6 characters
-// - fullName required
-// - Sets pendingEmail for OTP verification
+// Validates email, password (min 6 chars), fullName
+// Returns success if all fields valid
+// Sets pendingEmail for OTP verification
 ```
 
-**Response:**
+**Expected Response (Success):**
 ```json
 {
   "success": true,
@@ -92,15 +52,29 @@ Authorization: Bearer <token from localStorage>
 }
 ```
 
-**Then:** User gets verification email, clicks link → `POST /api/auth/verify-email`
+**Expected Response (Error):**
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR | EMAIL_EXISTS | INVALID_PASSWORD",
+    "message": "string"
+  }
+}
+```
+
+**Status Codes:**
+- `201 Created` - Account created successfully
+- `400 Bad Request` - Validation error
+- `409 Conflict` - Email already exists
+- `500 Internal Server Error` - Server error
 
 ---
 
-### Option B: User Logs In
-
+### User Login
 **Endpoint:** `POST /api/auth/login`
 
-**Point of Use:** `/app/(auth)/login/page.tsx`
+**Point of Use:** Login Page (`/app/(auth)/login/page.tsx`)
 
 **Request:**
 ```json
@@ -110,21 +84,21 @@ Authorization: Bearer <token from localStorage>
 }
 ```
 
-**Current Mock Behavior:**
+**Current Mock Data:**
 ```javascript
-// Mock creates user from any email + password combo:
+// Any email + password (min 6 chars) creates mock user
+// Role determined by email: 
+// - Contains 'enterprise' → 'enterprise' role
+// - Otherwise → 'user' role
 const mockUser = {
   id: '1',
   email: email,
   fullName: email.split('@')[0],
   role: email.includes('enterprise') ? 'enterprise' : 'user'
 }
-// Role is determined by email:
-// - If email contains 'enterprise' → role = 'enterprise'
-// - Otherwise → role = 'user'
 ```
 
-**Response:**
+**Expected Response (Success):**
 ```json
 {
   "success": true,
@@ -134,12 +108,12 @@ const mockUser = {
       "email": "string",
       "fullName": "string",
       "avatar": "string (optional)",
-      "role": "user | enterprise",
+      "role": "user | enterprise | moderator | admin",
       "workspace": {
         "id": "string",
         "name": "string",
         "role": "string"
-      }
+      } // Only for enterprise users
     },
     "token": "string (JWT)",
     "expiresAt": "ISO 8601 timestamp"
@@ -147,15 +121,18 @@ const mockUser = {
 }
 ```
 
-**Then:** Store token in localStorage → Redirect to dashboard
+**Status Codes:**
+- `200 OK` - Login successful
+- `401 Unauthorized` - Invalid credentials
+- `403 Forbidden` - Account suspended/banned
+- `500 Internal Server Error` - Server error
 
 ---
 
-### Option C: Continue as Guest
-
+### Guest Login
 **Endpoint:** `POST /api/auth/login/guest`
 
-**Point of Use:** `/app/(auth)/login/page.tsx` - "Continue as Guest" button
+**Point of Use:** Login Page (`/app/(auth)/login/page.tsx`) - Continue as Guest
 
 **Request:**
 ```json
@@ -172,7 +149,7 @@ const guestUser = {
 }
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
@@ -194,254 +171,244 @@ const guestUser = {
 }
 ```
 
-**Limitations for Guest Users:**
-- Can only generate 3 images
-- Cannot save creations
-- Cannot access API keys
-- No billing/subscription access
+**Status Codes:**
+- `200 OK` - Guest session created
+- `500 Internal Server Error` - Server error
 
 ---
 
-## 📊 Dashboard Loading (After Login)
+### Forgot Password
+**Endpoint:** `POST /api/auth/forgot-password`
 
-### 2. Load User Profile & Stats
+**Point of Use:** Forgot Password Page (`/app/(auth)/forgot-password/page.tsx`)
 
-**Endpoint:** `GET /api/user/profile`
+**Request:**
+```json
+{
+  "email": "string"
+}
+```
 
-**Point of Use:** `/app/(user)/dashboard/page.tsx` - Loads immediately after login
+**Expected Response:**
+```json
+{
+  "success": true,
+  "message": "Password reset instructions sent to your email"
+}
+```
+
+**Status Codes:**
+- `200 OK` - Reset email sent (always return 200 even if email doesn't exist - security)
+- `400 Bad Request` - Invalid email format
+- `500 Internal Server Error` - Server error
+
+**Notes:**
+- Should send OTP email for verification
+- Always return success to prevent email enumeration
+
+---
+
+### Verify OTP
+**Endpoint:** `POST /api/auth/verify-otp`
+
+**Point of Use:** OTP Verification Page (`/app/(auth)/verify-otp/page.tsx`)
+
+**Request:**
+```json
+{
+  "email": "string",
+  "otp": "string (6 digits)"
+}
+```
+
+**Current Mock Logic:**
+```javascript
+// Validates OTP is 6 characters
+```
+
+**Expected Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "verified": true,
+    "resetToken": "string (temporary token for password reset)"
+  }
+}
+```
+
+**Status Codes:**
+- `200 OK` - OTP verified
+- `400 Bad Request` - Invalid OTP format
+- `401 Unauthorized` - Incorrect OTP
+- `410 Gone` - OTP expired
+- `500 Internal Server Error` - Server error
+
+---
+
+### Reset Password
+**Endpoint:** `POST /api/auth/reset-password`
+
+**Point of Use:** Reset Password Page (`/app/(auth)/reset-password/page.tsx`)
+
+**Request:**
+```json
+{
+  "resetToken": "string (from verify-otp)",
+  "newPassword": "string (min 6 chars)"
+}
+```
+
+**Expected Response:**
+```json
+{
+  "success": true,
+  "message": "Password reset successfully"
+}
+```
+
+**Status Codes:**
+- `200 OK` - Password reset successful
+- `400 Bad Request` - Invalid password (too short, etc.)
+- `401 Unauthorized` - Invalid or expired reset token
+- `500 Internal Server Error` - Server error
+
+---
+
+### Logout
+**Endpoint:** `POST /api/auth/logout`
+
+**Point of Use:** User Layout, Dashboard
 
 **Headers:**
 ```
 Authorization: Bearer <token>
 ```
 
-**Current Mock Data Displayed:**
-```javascript
-const stats = [
-  { label: 'Total Creations', value: '24' },
-  { label: 'Credits Used', value: '156' },
-  { label: 'Credits Remaining', value: '344' },
-  { label: 'Days Active', value: '12' }
-]
-```
-
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
-  "data": {
-    "user": {
-      "id": "string",
-      "email": "string",
-      "fullName": "string",
-      "avatar": "string (URL, optional)",
-      "role": "user | enterprise",
-      "dateOfBirth": "YYYY-MM-DD",
-      "createdAt": "ISO 8601 timestamp",
-      "plan": {
-        "id": "string",
-        "name": "Free | Pro | Enterprise",
-        "creditsPerMonth": "number",
-        "features": ["string"]
-      },
-      "credits": {
-        "used": 156,
-        "total": 500,
-        "remaining": 344,
-        "resetsAt": "ISO 8601 timestamp"
-      },
-      "stats": {
-        "totalCreations": 24,
-        "daysActive": 12,
-        "totalCreditsUsed": 156
-      }
-    }
-  }
+  "message": "Logged out successfully"
 }
 ```
 
----
-
-### 3. Load Notifications
-
-**Endpoint:** `GET /api/notifications`
-
-**Point of Use:** Notification dropdown in header (loads on every page)
-
-**Query Parameters:**
-```
-?limit=10&unreadOnly=false
-```
-
-**Current Mock Data:**
-```javascript
-const mockNotifications = [
-  {
-    id: '1',
-    type: 'success',
-    title: 'Generation Complete',
-    message: 'Your "Yoruba Festival Scene" illustration is ready',
-    read: false,
-    createdAt: new Date(Date.now() - 1000 * 60 * 5), // 5 min ago
-    link: '/creations'
-  },
-  {
-    id: '2',
-    type: 'info',
-    title: 'Credits Added',
-    message: 'Your monthly credits have been refreshed. 500 credits added.',
-    read: false,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2) // 2 hours ago
-  },
-  {
-    id: '3',
-    type: 'warning',
-    title: 'Low Credits Warning',
-    message: 'You have 50 credits remaining. Consider upgrading your plan.',
-    read: true,
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24), // 1 day ago
-    link: '/billing'
-  }
-]
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "notifications": [
-      {
-        "id": "string",
-        "type": "info | success | warning | alert",
-        "title": "string",
-        "message": "string",
-        "read": "boolean",
-        "createdAt": "ISO 8601 timestamp",
-        "link": "string (optional)"
-      }
-    ],
-    "unreadCount": 2
-  }
-}
-```
+**Status Codes:**
+- `200 OK` - Logout successful
+- `401 Unauthorized` - Invalid token
 
 ---
 
-## 🎨 Image Generation Flow
+## Image Generation
 
-### 4. User Clicks "Generate" Page
-
+### Generate Image
 **Endpoint:** `POST /api/generate`
 
-**Point of Use:** `/app/(user)/generate/page.tsx` - After user fills form and clicks "Generate"
+**Point of Use:** Generate Page (`/app/(user)/generate/page.tsx`)
 
 **Request:**
 ```json
 {
-  "prompt": "A majestic Yoruba king in traditional attire with gold crown",
-  "negativePrompt": "blurry, low quality, distorted",
-  "style": "traditional",
-  "region": "west",
-  "aspectRatio": "1:1",
-  "seed": 42156789,
-  "steps": 50,
-  "guidance": 7.5
+  "prompt": "string",
+  "negativePrompt": "string (optional)",
+  "style": "traditional | modern | minimalist | detailed | watercolor | digital",
+  "region": "west | east | north | south | central",
+  "aspectRatio": "1:1 | 4:3 | 3:4 | 16:9",
+  "seed": "number (optional)",
+  "steps": "number (optional, default: 50)",
+  "guidance": "number (optional, default: 7.5)"
 }
 ```
 
-**Current Mock Behavior:**
+**Current Mock Data:**
 ```javascript
 // Simulates 3 second generation time
-// Returns placeholder image from /images/
+// Returns placeholder image
 ```
 
-**Response:**
+**Expected Response (Success):**
 ```json
 {
   "success": true,
   "data": {
     "generation": {
-      "id": "gen_abc123",
-      "userId": "user_123",
-      "prompt": "A majestic Yoruba king in traditional attire with gold crown",
-      "negativePrompt": "blurry, low quality, distorted",
-      "style": "traditional",
-      "region": "west",
-      "aspectRatio": "1:1",
-      "seed": 42156789,
-      "steps": 50,
-      "guidance": 7.5,
-      "imageUrl": "https://cdn.example.com/images/gen_abc123.png",
-      "thumbnailUrl": "https://cdn.example.com/images/gen_abc123_thumb.png",
+      "id": "string",
+      "userId": "string",
+      "prompt": "string",
+      "negativePrompt": "string",
+      "style": "string",
+      "region": "string",
+      "aspectRatio": "string",
+      "seed": "number",
+      "steps": "number",
+      "guidance": "number",
+      "imageUrl": "string (URL)",
+      "thumbnailUrl": "string (URL)",
       "status": "completed",
-      "dimensions": "1024x1024",
+      "dimensions": "string (e.g., 1024x1024)",
       "creditsUsed": 1,
-      "createdAt": "2025-02-16T10:30:00Z",
-      "completedAt": "2025-02-16T10:30:03Z"
+      "createdAt": "ISO 8601 timestamp",
+      "completedAt": "ISO 8601 timestamp"
     }
   }
 }
 ```
 
-**Available Options:**
-- **Styles:** traditional, modern, minimalist, detailed, watercolor, digital
-- **Regions:** west, east, north, south, central
-- **Aspect Ratios:** 1:1, 4:3, 3:4, 16:9
+**Status Codes:**
+- `201 Created` - Generation started/completed
+- `400 Bad Request` - Invalid parameters
+- `402 Payment Required` - Insufficient credits
+- `401 Unauthorized` - Not authenticated
+- `429 Too Many Requests` - Rate limit exceeded
+- `500 Internal Server Error` - Generation failed
+
+**Notes:**
+- Deducts 1 credit per generation
+- May take 30 seconds to 2 minutes depending on parameters
+- Consider implementing webhook or polling endpoint for status updates
 
 ---
 
-### 5. Poll Generation Status (If Needed)
-
+### Get Generation Status
 **Endpoint:** `GET /api/generate/{generationId}`
 
-**Point of Use:** During generation - polls every 2 seconds
+**Point of Use:** Polling during generation
 
-**Response (Processing):**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "generation": {
-      "id": "gen_abc123",
-      "status": "processing",
-      "progress": 45,
-      "estimatedTimeRemaining": 30
+      "id": "string",
+      "status": "pending | processing | completed | failed",
+      "progress": "number (0-100)",
+      "imageUrl": "string (if completed)",
+      "error": "string (if failed)",
+      "estimatedTimeRemaining": "number (seconds)"
     }
   }
 }
 ```
 
-**Response (Completed):**
-```json
-{
-  "success": true,
-  "data": {
-    "generation": {
-      "id": "gen_abc123",
-      "status": "completed",
-      "progress": 100,
-      "imageUrl": "https://cdn.example.com/images/gen_abc123.png",
-      "estimatedTimeRemaining": 0
-    }
-  }
-}
-```
+**Status Codes:**
+- `200 OK` - Status retrieved
+- `404 Not Found` - Generation not found
+- `401 Unauthorized` - Not authenticated
 
 ---
 
-## 🖼️ Viewing Creations
-
-### 6. Load Creations Page
-
+### Get User Creations
 **Endpoint:** `GET /api/creations`
 
-**Point of Use:** `/app/(user)/creations/page.tsx`
+**Point of Use:** Creations Page (`/app/(user)/creations/page.tsx`)
 
 **Query Parameters:**
-```
-?page=1&limit=20&sortBy=createdAt&order=desc
-```
+- `page` (number, default: 1)
+- `limit` (number, default: 20)
+- `style` (string, optional) - Filter by style
+- `sortBy` (string, default: 'createdAt') - 'createdAt' | 'prompt'
+- `order` (string, default: 'desc') - 'asc' | 'desc'
 
 **Current Mock Data:**
 ```javascript
@@ -452,116 +419,19 @@ const mockCreations = [
     style: 'Traditional', 
     region: 'West Africa', 
     date: '2024-01-15', 
-    prompt: 'A majestic Yoruba king in traditional attire with gold crown and coral beads', 
+    prompt: 'A majestic Yoruba king in traditional attire...', 
     negativePrompt: 'blurry, low quality', 
     seed: 42156789, 
     steps: 50, 
     guidance: 7.5, 
     dimensions: '1024x1024', 
     image: '/images/card-1.png' 
-  },
-  { 
-    id: 2, 
-    title: 'Maasai Warrior', 
-    style: 'Traditional', 
-    region: 'East Africa', 
-    date: '2024-01-14', 
-    prompt: 'A proud Maasai warrior in red shuka with traditional beadwork', 
-    negativePrompt: 'blurry, modern clothing', 
-    seed: 98765432, 
-    steps: 50, 
-    guidance: 7.5, 
-    dimensions: '1024x1024', 
-    image: '/images/card-2.png' 
-  },
-  { 
-    id: 3, 
-    title: 'Egyptian Queen', 
-    style: 'Detailed', 
-    region: 'North Africa', 
-    date: '2024-01-13', 
-    prompt: 'Ancient Egyptian queen with golden headdress and hieroglyphic background', 
-    negativePrompt: 'blurry, low quality, modern', 
-    seed: 11223344, 
-    steps: 50, 
-    guidance: 8.0, 
-    dimensions: '1024x1024', 
-    image: '/images/card-3.png' 
-  },
-  { 
-    id: 4, 
-    title: 'Zulu Shield', 
-    style: 'Minimalist', 
-    region: 'South Africa', 
-    date: '2024-01-12', 
-    prompt: 'Traditional Zulu war shield with geometric patterns in black and white', 
-    negativePrompt: 'blurry, colors, complex', 
-    seed: 55667788, 
-    steps: 40, 
-    guidance: 7.0, 
-    dimensions: '768x1024', 
-    image: '/images/card-4.png' 
-  },
-  { 
-    id: 5, 
-    title: 'Ashanti Gold', 
-    style: 'Detailed', 
-    region: 'West Africa', 
-    date: '2024-01-11', 
-    prompt: 'Ashanti gold weight symbol with intricate details and cultural significance', 
-    negativePrompt: 'blurry, silver, simple', 
-    seed: 99887766, 
-    steps: 60, 
-    guidance: 8.5, 
-    dimensions: '1024x1024', 
-    image: '/images/card-5.png' 
-  },
-  { 
-    id: 6, 
-    title: 'Berber Pattern', 
-    style: 'Traditional', 
-    region: 'North Africa', 
-    date: '2024-01-10', 
-    prompt: 'Traditional Berber carpet pattern with geometric symbols and earth tones', 
-    negativePrompt: 'blurry, modern, bright colors', 
-    seed: 44556677, 
-    steps: 50, 
-    guidance: 7.5, 
-    dimensions: '1024x768', 
-    image: '/images/card-6.png' 
-  },
-  { 
-    id: 7, 
-    title: 'Kente Cloth', 
-    style: 'Traditional', 
-    region: 'West Africa', 
-    date: '2024-01-09', 
-    prompt: 'Vibrant Ghanaian kente cloth with traditional color symbolism', 
-    negativePrompt: 'blurry, plain, monochrome', 
-    seed: 22334455, 
-    steps: 50, 
-    guidance: 7.5, 
-    dimensions: '1024x1024', 
-    image: '/images/card-7.png' 
-  },
-  { 
-    id: 8, 
-    title: 'Nubian Princess', 
-    style: 'Detailed', 
-    region: 'North Africa', 
-    date: '2024-01-08', 
-    prompt: 'Nubian princess with traditional jewelry and headwrap in warm desert tones', 
-    negativePrompt: 'blurry, modern, cold colors', 
-    seed: 66778899, 
-    steps: 55, 
-    guidance: 8.0, 
-    dimensions: '1024x1024', 
-    image: '/images/card-8.png' 
   }
+  // ... more creations
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
@@ -586,45 +456,55 @@ const mockCreations = [
       }
     ],
     "pagination": {
-      "currentPage": 1,
-      "totalPages": 5,
-      "totalCreations": 8,
-      "hasNext": true,
-      "hasPrev": false
+      "currentPage": "number",
+      "totalPages": "number",
+      "totalCreations": "number",
+      "hasNext": "boolean",
+      "hasPrev": "boolean"
     }
   }
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Creations retrieved
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 7. Download Creation
+### Download Creation
+**Endpoint:** `GET /api/creations/{creationId}/download`
 
-**Endpoint:** `GET /api/creations/{creationId}/download?format=png`
-
-**Point of Use:** Creations page - Download button
+**Point of Use:** Creations Page - Download button
 
 **Query Parameters:**
-- `format`: png, jpg, svg, webp
+- `format` (string, default: 'png') - 'png' | 'jpg' | 'svg' | 'webp'
 
-**Response:**
-- Returns image file directly
+**Expected Response:**
+- Returns image file with appropriate Content-Type header
 
 **Headers:**
 ```
-Content-Type: image/png
-Content-Disposition: attachment; filename="yoruba-king.png"
+Content-Type: image/png (or appropriate type)
+Content-Disposition: attachment; filename="creation-{id}.png"
 ```
+
+**Status Codes:**
+- `200 OK` - Download successful
+- `401 Unauthorized` - Not authenticated
+- `403 Forbidden` - Not owner of creation
+- `404 Not Found` - Creation not found
+- `500 Internal Server Error` - Server error
 
 ---
 
-### 8. Delete Creation
-
+### Delete Creation
 **Endpoint:** `DELETE /api/creations/{creationId}`
 
-**Point of Use:** Creations page - Delete button
+**Point of Use:** Creations Page - Delete button
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
@@ -632,47 +512,174 @@ Content-Disposition: attachment; filename="yoruba-king.png"
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Creation deleted
+- `401 Unauthorized` - Not authenticated
+- `403 Forbidden` - Not owner of creation
+- `404 Not Found` - Creation not found
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 9. Search Creations
+## User Profile & Credits
 
-**Endpoint:** `GET /api/creations/search?q=yoruba`
+### Get User Profile
+**Endpoint:** `GET /api/user/profile`
 
-**Point of Use:** Creations page - Search box
+**Point of Use:** Dashboard, Settings
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
-    "creations": [
-      {
-        "id": "1",
-        "title": "Yoruba King",
-        "prompt": "A majestic Yoruba king...",
-        "imageUrl": "...",
-        "style": "Traditional",
-        "createdAt": "2024-01-15T10:30:00Z"
+    "user": {
+      "id": "string",
+      "email": "string",
+      "fullName": "string",
+      "avatar": "string (URL, optional)",
+      "role": "user | enterprise",
+      "dateOfBirth": "YYYY-MM-DD",
+      "createdAt": "ISO 8601 timestamp",
+      "plan": {
+        "id": "string",
+        "name": "Free | Pro | Enterprise",
+        "creditsPerMonth": "number",
+        "features": ["string"]
+      },
+      "credits": {
+        "used": "number",
+        "total": "number",
+        "remaining": "number",
+        "resetsAt": "ISO 8601 timestamp"
+      },
+      "stats": {
+        "totalCreations": "number",
+        "daysActive": "number",
+        "totalCreditsUsed": "number"
       }
-    ],
-    "pagination": {
-      "currentPage": 1,
-      "totalPages": 1,
-      "totalResults": 1
     }
   }
 }
 ```
 
+**Current Mock Data (Dashboard):**
+```javascript
+const stats = [
+  { label: 'Total Creations', value: '24' },
+  { label: 'Credits Used', value: '156' },
+  { label: 'Credits Remaining', value: '344' },
+  { label: 'Days Active', value: '12' }
+]
+```
+
+**Status Codes:**
+- `200 OK` - Profile retrieved
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
 ---
 
-## 💳 Billing & Subscription Flow
+### Update User Profile
+**Endpoint:** `PATCH /api/user/profile`
 
-### 10. View Billing Plans
+**Point of Use:** Settings Page
 
+**Request:**
+```json
+{
+  "fullName": "string (optional)",
+  "avatar": "string (base64 or URL, optional)",
+  "dateOfBirth": "YYYY-MM-DD (optional)"
+}
+```
+
+**Expected Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "string",
+      "fullName": "string",
+      "avatar": "string",
+      "updatedAt": "ISO 8601 timestamp"
+    }
+  },
+  "message": "Profile updated successfully"
+}
+```
+
+**Status Codes:**
+- `200 OK` - Profile updated
+- `400 Bad Request` - Validation error
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
+---
+
+### Get Usage History
+**Endpoint:** `GET /api/user/usage`
+
+**Point of Use:** Billing Page - Usage History tab
+
+**Query Parameters:**
+- `page` (number, default: 1)
+- `limit` (number, default: 20)
+- `startDate` (string, optional) - ISO 8601 date
+- `endDate` (string, optional) - ISO 8601 date
+
+**Current Mock Data:**
+```javascript
+const usageHistory = [
+  { date: '2024-01-15', action: 'Generated image', credits: -1 },
+  { date: '2024-01-15', action: 'Generated image', credits: -1 },
+  { date: '2024-01-13', action: 'Monthly credit refresh', credits: 100 },
+  { date: '2024-01-12', action: 'Generated image', credits: -1 }
+]
+```
+
+**Expected Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "usage": [
+      {
+        "id": "string",
+        "date": "ISO 8601 timestamp",
+        "action": "string",
+        "credits": "number (negative for deduction, positive for addition)",
+        "description": "string (optional)",
+        "relatedId": "string (generation ID if applicable)"
+      }
+    ],
+    "pagination": {
+      "currentPage": "number",
+      "totalPages": "number",
+      "totalRecords": "number"
+    },
+    "summary": {
+      "totalCreditsUsed": "number",
+      "totalCreditsAdded": "number"
+    }
+  }
+}
+```
+
+**Status Codes:**
+- `200 OK` - Usage history retrieved
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
+---
+
+## Subscription & Billing
+
+### Get Subscription Plans
 **Endpoint:** `GET /api/billing/plans`
 
-**Point of Use:** `/app/(user)/billing/page.tsx`
+**Point of Use:** Billing Page
 
 **Current Mock Data:**
 ```javascript
@@ -683,12 +690,7 @@ const plans = [
     price: 0,
     priceNGN: 0,
     credits: 10,
-    features: [
-      '10 credits/month',
-      'Standard quality',
-      'Community support',
-      'Basic styles'
-    ]
+    features: ['10 credits/month', 'Standard quality', 'Community support', 'Basic styles']
   },
   {
     id: 'pro',
@@ -696,13 +698,7 @@ const plans = [
     price: 19,
     priceNGN: 15000,
     credits: 100,
-    features: [
-      '100 credits/month',
-      'HD quality',
-      'Priority support',
-      'All styles',
-      'API access'
-    ]
+    features: ['100 credits/month', 'HD quality', 'Priority support', 'All styles', 'API access']
   },
   {
     id: 'enterprise',
@@ -710,19 +706,12 @@ const plans = [
     price: 99,
     priceNGN: 80000,
     credits: 1000,
-    features: [
-      '1000 credits/month',
-      '4K quality',
-      '24/7 support',
-      'Custom styles',
-      'Full API access',
-      'Team management'
-    ]
+    features: ['1000 credits/month', '4K quality', '24/7 support', 'Custom styles', 'Full API access', 'Team management']
   }
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
@@ -731,96 +720,81 @@ const plans = [
       {
         "id": "string",
         "name": "string",
-        "priceUSD": 19,
-        "priceNGN": 15000,
-        "interval": "month",
-        "creditsPerMonth": 100,
+        "description": "string",
+        "priceUSD": "number",
+        "priceNGN": "number",
+        "interval": "month | year",
+        "creditsPerMonth": "number",
         "features": ["string"],
-        "recommended": false
+        "recommended": "boolean"
       }
     ]
   }
 }
 ```
 
----
-
-### 11. Get Current Subscription
-
-**Endpoint:** `GET /api/billing/subscription`
-
-**Point of Use:** Billing page - Shows current plan status
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "subscription": {
-      "id": "sub_123",
-      "planId": "pro",
-      "planName": "Pro",
-      "status": "active",
-      "currentPeriodStart": "2025-01-13T00:00:00Z",
-      "currentPeriodEnd": "2025-02-13T00:00:00Z",
-      "cancelAtPeriodEnd": false,
-      "priceAmount": 15000,
-      "priceCurrency": "NGN",
-      "interval": "month"
-    }
-  }
-}
-```
+**Status Codes:**
+- `200 OK` - Plans retrieved
+- `500 Internal Server Error` - Server error
 
 ---
 
-### 12. Subscribe to Plan
-
+### Subscribe/Upgrade Plan
 **Endpoint:** `POST /api/billing/subscribe`
 
-**Point of Use:** Billing page - "Upgrade" button
+**Point of Use:** Billing Page - Upgrade button
 
 **Request:**
 ```json
 {
-  "planId": "pro",
-  "paymentMethodId": "pm_1234567890abcdef",
-  "interval": "month"
+  "planId": "string",
+  "paymentMethodId": "string (from Paystack)",
+  "interval": "month | year"
 }
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "subscription": {
-      "id": "sub_123",
-      "planId": "pro",
+      "id": "string",
+      "planId": "string",
       "status": "active",
-      "currentPeriodStart": "2025-02-16T10:30:00Z",
-      "currentPeriodEnd": "2025-03-16T10:30:00Z",
+      "currentPeriodStart": "ISO 8601 timestamp",
+      "currentPeriodEnd": "ISO 8601 timestamp",
       "cancelAtPeriodEnd": false
     },
     "invoice": {
-      "id": "inv_123",
-      "amount": 15000,
-      "currency": "NGN",
+      "id": "string",
+      "amount": "number",
+      "currency": "NGN | USD",
       "status": "paid",
-      "pdfUrl": "https://cdn.example.com/invoices/inv_123.pdf"
+      "pdfUrl": "string"
     }
   },
   "message": "Subscription activated successfully"
 }
 ```
 
+**Status Codes:**
+- `201 Created` - Subscription created
+- `400 Bad Request` - Invalid plan or payment method
+- `402 Payment Required` - Payment failed
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 13. Get Payment History
-
+### Get Payment History
 **Endpoint:** `GET /api/billing/payments`
 
-**Point of Use:** Billing page - "Payments" tab
+**Point of Use:** Billing Page - Payments History tab
+
+**Query Parameters:**
+- `page` (number, default: 1)
+- `limit` (number, default: 10)
 
 **Current Mock Data:**
 ```javascript
@@ -840,51 +814,51 @@ const paymentHistory = [
     amount: 15000, 
     status: 'successful', 
     reference: 'ci_pay_def456uvw' 
-  },
-  { 
-    id: 'PAY-003', 
-    date: '2023-11-13', 
-    description: 'Pro Plan - Monthly', 
-    amount: 15000, 
-    status: 'successful', 
-    reference: 'ci_pay_ghi789rst' 
   }
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "payments": [
       {
-        "id": "PAY-001",
-        "date": "2024-01-13T00:00:00Z",
-        "description": "Pro Plan - Monthly",
-        "amount": 15000,
-        "currency": "NGN",
-        "status": "successful",
-        "reference": "ci_pay_abc123xyz",
-        "invoiceUrl": "https://cdn.example.com/invoices/inv_123.pdf"
+        "id": "string",
+        "date": "ISO 8601 timestamp",
+        "description": "string",
+        "amount": "number",
+        "currency": "NGN | USD",
+        "status": "successful | failed | pending | refunded",
+        "reference": "string (Paystack reference)",
+        "invoiceUrl": "string (optional)"
       }
     ],
     "pagination": {
-      "currentPage": 1,
-      "totalPages": 1,
-      "totalPayments": 3
+      "currentPage": "number",
+      "totalPages": "number",
+      "totalPayments": "number"
     }
   }
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Payment history retrieved
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 14. Get Invoices
-
+### Get Invoices
 **Endpoint:** `GET /api/billing/invoices`
 
-**Point of Use:** Billing page - "Invoices" tab
+**Point of Use:** Billing Page - Invoices tab
+
+**Query Parameters:**
+- `page` (number, default: 1)
+- `limit` (number, default: 10)
 
 **Current Mock Data:**
 ```javascript
@@ -906,129 +880,115 @@ const invoices = [
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "invoices": [
       {
-        "id": "INV-2024-001",
-        "invoiceNumber": "INV-2024-001",
-        "date": "2024-01-13T00:00:00Z",
-        "amount": 15000,
-        "currency": "NGN",
-        "status": "paid",
-        "pdfUrl": "https://cdn.example.com/invoices/INV-2024-001.pdf"
-      }
-    ]
-  }
-}
-```
-
----
-
-### 15. Get Usage History
-
-**Endpoint:** `GET /api/user/usage`
-
-**Point of Use:** Billing page - "Usage" tab
-
-**Current Mock Data:**
-```javascript
-const usageHistory = [
-  { date: '2024-01-15', action: 'Generated image', credits: -1 },
-  { date: '2024-01-15', action: 'Generated image', credits: -1 },
-  { date: '2024-01-13', action: 'Monthly credit refresh', credits: 100 },
-  { date: '2024-01-12', action: 'Generated image', credits: -1 },
-  { date: '2024-01-12', action: 'Generated image', credits: -1 },
-  { date: '2024-01-11', action: 'Generated image', credits: -1 }
-]
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "usage": [
-      {
-        "id": "use_123",
-        "date": "2024-01-15T14:30:00Z",
-        "action": "Generated image",
-        "credits": -1,
-        "description": "Yoruba King - Traditional style",
-        "relatedId": "gen_abc123"
+        "id": "string",
+        "invoiceNumber": "string",
+        "date": "ISO 8601 timestamp",
+        "amount": "number",
+        "currency": "NGN | USD",
+        "status": "paid | pending | void",
+        "pdfUrl": "string (download URL)",
+        "items": [
+          {
+            "description": "string",
+            "amount": "number"
+          }
+        ]
       }
     ],
-    "summary": {
-      "totalCreditsUsed": 156,
-      "totalCreditsAdded": 500
+    "pagination": {
+      "currentPage": "number",
+      "totalPages": "number",
+      "totalInvoices": "number"
     }
   }
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Invoices retrieved
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 16. Get Payment Methods
+### Download Invoice
+**Endpoint:** `GET /api/billing/invoices/{invoiceId}/download`
 
-**Endpoint:** `GET /api/billing/payment-methods`
+**Point of Use:** Billing Page - Download invoice button
 
-**Point of Use:** Billing page - Payment methods section
+**Expected Response:**
+- Returns PDF file
 
-**Current Mock Data:**
-```javascript
-const paymentMethods = [
-  { 
-    id: '1', 
-    type: 'card', 
-    brand: 'Visa', 
-    last4: '4242', 
-    expiry: '12/25', 
-    isDefault: true 
-  },
-  { 
-    id: '2', 
-    type: 'card', 
-    brand: 'Mastercard', 
-    last4: '8888', 
-    expiry: '06/26', 
-    isDefault: false 
-  }
-]
+**Headers:**
+```
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="invoice-{invoiceNumber}.pdf"
 ```
 
-**Response:**
+**Status Codes:**
+- `200 OK` - Download successful
+- `401 Unauthorized` - Not authenticated
+- `404 Not Found` - Invoice not found
+- `500 Internal Server Error` - Server error
+
+---
+
+### Update Payment Method
+**Endpoint:** `POST /api/billing/payment-method`
+
+**Point of Use:** Billing Page - Update payment method
+
+**Request:**
+```json
+{
+  "paystackToken": "string (from Paystack)",
+  "cardLast4": "string",
+  "cardBrand": "visa | mastercard | verve",
+  "expiryMonth": "string",
+  "expiryYear": "string",
+  "setAsDefault": "boolean"
+}
+```
+
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
-    "paymentMethods": [
-      {
-        "id": "pm_123",
-        "type": "card",
-        "brand": "visa",
-        "last4": "4242",
-        "expiryMonth": "12",
-        "expiryYear": "2025",
-        "isDefault": true,
-        "createdAt": "2024-01-01T00:00:00Z"
-      }
-    ]
-  }
+    "paymentMethod": {
+      "id": "string",
+      "cardLast4": "string",
+      "cardBrand": "string",
+      "expiryMonth": "string",
+      "expiryYear": "string",
+      "isDefault": "boolean"
+    }
+  },
+  "message": "Payment method updated successfully"
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Payment method updated
+- `400 Bad Request` - Invalid payment details
+- `401 Unauthorized` - Not authenticated
+- `500 Internal Server Error` - Server error
+
 ---
 
-## 🔑 API Keys Flow
+## API Keys Management
 
-### 17. View API Keys
-
+### Get API Keys
 **Endpoint:** `GET /api/user/api-keys`
 
-**Point of Use:** `/app/(user)/api-keys/page.tsx`
+**Point of Use:** API Keys Page (`/app/(user)/api-keys/page.tsx`)
 
 **Current Mock Data:**
 ```javascript
@@ -1052,20 +1012,20 @@ const mockApiKeys = [
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "apiKeys": [
       {
-        "id": "key_123",
-        "name": "Production Key",
-        "keyPrefix": "ci_prod_xxxxxxxxxxxx",
-        "created": "2024-01-01T00:00:00Z",
-        "lastUsed": "2024-01-15T10:30:00Z",
-        "status": "active",
-        "usageCount": 1543
+        "id": "string",
+        "name": "string",
+        "keyPrefix": "string (first 20 chars)",
+        "created": "ISO 8601 timestamp",
+        "lastUsed": "ISO 8601 timestamp",
+        "status": "active | revoked",
+        "usageCount": "number"
       }
     ],
     "rateLimits": {
@@ -1077,31 +1037,36 @@ const mockApiKeys = [
 }
 ```
 
+**Status Codes:**
+- `200 OK` - API keys retrieved
+- `401 Unauthorized` - Not authenticated
+- `403 Forbidden` - API access not available on current plan
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 18. Create API Key
-
+### Create API Key
 **Endpoint:** `POST /api/user/api-keys`
 
-**Point of Use:** API Keys page - "Create New Key" button
+**Point of Use:** API Keys Page - Create key button
 
 **Request:**
 ```json
 {
-  "name": "My New API Key"
+  "name": "string"
 }
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "apiKey": {
-      "id": "key_456",
-      "name": "My New API Key",
-      "key": "ci_live_sk_1234567890abcdefghijklmnopqrstuvwxyz",
-      "created": "2025-02-16T10:30:00Z",
+      "id": "string",
+      "name": "string",
+      "key": "string (full key - only shown once)",
+      "created": "ISO 8601 timestamp",
       "status": "active"
     }
   },
@@ -1109,140 +1074,70 @@ const mockApiKeys = [
 }
 ```
 
-**⚠️ Important:** The full key is only shown once!
+**Status Codes:**
+- `201 Created` - API key created
+- `400 Bad Request` - Invalid name
+- `401 Unauthorized` - Not authenticated
+- `403 Forbidden` - API access not available or limit reached
+- `500 Internal Server Error` - Server error
 
 ---
 
-## ⚙️ Settings Flow
+### Revoke API Key
+**Endpoint:** `PATCH /api/user/api-keys/{keyId}/revoke`
 
-### 19. Update Profile
+**Point of Use:** API Keys Page - Revoke button
 
-**Endpoint:** `PATCH /api/user/profile`
-
-**Point of Use:** `/app/(user)/settings/page.tsx` - "Save Changes" button
-
-**Request:**
-```json
-{
-  "fullName": "Updated Name",
-  "dateOfBirth": "1990-05-15"
-}
-```
-
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
-    "user": {
-      "id": "user_123",
-      "fullName": "Updated Name",
-      "avatar": "https://cdn.example.com/avatars/user_123.jpg",
-      "updatedAt": "2025-02-16T10:30:00Z"
+    "apiKey": {
+      "id": "string",
+      "status": "revoked",
+      "revokedAt": "ISO 8601 timestamp"
     }
   },
-  "message": "Profile updated successfully"
+  "message": "API key revoked successfully"
 }
 ```
+
+**Status Codes:**
+- `200 OK` - API key revoked
+- `401 Unauthorized` - Not authenticated
+- `404 Not Found` - API key not found
+- `500 Internal Server Error` - Server error
 
 ---
 
-### 20. Change Password
+### Delete API Key
+**Endpoint:** `DELETE /api/user/api-keys/{keyId}`
 
-**Endpoint:** `POST /api/user/change-password`
+**Point of Use:** API Keys Page - Delete button
 
-**Point of Use:** Settings page - "Update Password" button
-
-**Request:**
-```json
-{
-  "currentPassword": "oldpass123",
-  "newPassword": "newpass456"
-}
-```
-
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
-  "message": "Password changed successfully"
+  "message": "API key deleted successfully"
 }
 ```
+
+**Status Codes:**
+- `200 OK` - API key deleted
+- `401 Unauthorized` - Not authenticated
+- `404 Not Found` - API key not found
+- `500 Internal Server Error` - Server error
 
 ---
 
-### 21. Upload Avatar
+## Enterprise APIs
 
-**Endpoint:** `POST /api/user/avatar`
-
-**Point of Use:** Settings page - "Upload Photo" button
-
-**Request:**
-- Multipart form data with file
-
-**Current Validation:**
-- Max file size: 2MB
-- Formats: JPG, PNG, GIF, WebP
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "avatar": {
-      "url": "https://cdn.example.com/avatars/user_123.jpg",
-      "thumbnailUrl": "https://cdn.example.com/avatars/user_123_thumb.jpg"
-    }
-  },
-  "message": "Avatar updated successfully"
-}
-```
-
----
-
-### 22. Update Notification Settings
-
-**Endpoint:** `PATCH /api/user/settings`
-
-**Point of Use:** Settings page - Notification toggles
-
-**Request:**
-```json
-{
-  "notifications": {
-    "email": true,
-    "marketing": false,
-    "updates": true
-  }
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "settings": {
-      "notifications": {
-        "email": true,
-        "marketing": false,
-        "updates": true
-      }
-    }
-  },
-  "message": "Settings updated successfully"
-}
-```
-
----
-
-## 🏢 Enterprise Flow (Only for Enterprise Users)
-
-### 23. Load Enterprise Dashboard
-
+### Get Enterprise Dashboard Stats
 **Endpoint:** `GET /api/enterprise/stats`
 
-**Point of Use:** `/app/(enterprise)/enterprise/page.tsx`
+**Point of Use:** Enterprise Dashboard (`/app/(enterprise)/enterprise/page.tsx`)
 
 **Current Mock Data:**
 ```javascript
@@ -1254,165 +1149,58 @@ const stats = [
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "stats": {
       "teamMembers": {
-        "total": 12,
-        "active": 10,
-        "change": 2
+        "total": "number",
+        "active": "number",
+        "change": "number (change from last period)"
       },
       "usage": {
-        "totalCredits": 5000,
-        "usedCredits": 2450,
-        "remainingCredits": 2550
+        "totalCredits": "number",
+        "usedCredits": "number",
+        "remainingCredits": "number"
       },
       "roles": {
-        "total": 6,
-        "custom": 4
+        "total": "number",
+        "custom": "number"
       },
       "apiRequests": {
-        "thisMonth": 15200,
-        "lastMonth": 12800,
-        "change": 18.75
+        "thisMonth": "number",
+        "lastMonth": "number",
+        "change": "number (percentage)"
       }
     }
   }
 }
 ```
 
----
-
-### 24. Get Recent Activity
-
-**Endpoint:** `GET /api/enterprise/activity/recent?limit=5`
-
-**Point of Use:** Enterprise dashboard - Recent activity section
-
-**Current Mock Data:**
-```javascript
-const recentActivity = [
-  { user: 'John Smith', action: 'Generated 5 images', time: '2 hours ago' },
-  { user: 'Sarah Johnson', action: 'Joined the workspace', time: '5 hours ago' },
-  { user: 'Mike Wilson', action: 'Updated team guidelines', time: '1 day ago' },
-  { user: 'Emily Davis', action: 'Created custom role', time: '2 days ago' },
-  { user: 'David Chen', action: 'Invited team member', time: '3 days ago' }
-]
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "activities": [
-      {
-        "id": "act_123",
-        "userId": "user_456",
-        "userName": "John Smith",
-        "action": "Generated 5 images",
-        "actionType": "generation",
-        "timestamp": "2025-02-16T08:30:00Z",
-        "relativeTime": "2 hours ago"
-      }
-    ]
-  }
-}
-```
+**Status Codes:**
+- `200 OK` - Stats retrieved
+- `401 Unauthorized` - Not authenticated
+- `403 Forbidden` - Not an enterprise user
+- `500 Internal Server Error` - Server error
 
 ---
 
-### 25. Get Weekly Usage Chart Data
+## Blog & Content
 
-**Endpoint:** `GET /api/enterprise/usage/weekly`
-
-**Point of Use:** Enterprise dashboard - Weekly usage chart
-
-**Current Mock Data:**
-```javascript
-const usageData = [
-  { day: 'Mon', value: 120 },
-  { day: 'Tue', value: 180 },
-  { day: 'Wed', value: 250 },
-  { day: 'Thu', value: 190 },
-  { day: 'Fri', value: 320 },
-  { day: 'Sat', value: 280 },
-  { day: 'Sun', value: 150 }
-]
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "weeklyUsage": [
-      {
-        "day": "Mon",
-        "date": "2025-02-10",
-        "credits": 120,
-        "generations": 120
-      }
-    ],
-    "total": {
-      "credits": 1490,
-      "generations": 1490
-    }
-  }
-}
-```
-
----
-
-### 26. Get Top Team Members Usage
-
-**Endpoint:** `GET /api/enterprise/members/usage?limit=5`
-
-**Point of Use:** Enterprise dashboard - Top users section
-
-**Current Mock Data:**
-```javascript
-const memberUsage = [
-  { name: 'John Smith', role: 'Designer', credits: 450, percentage: 18 },
-  { name: 'Emily Davis', role: 'Designer', credits: 380, percentage: 15 },
-  { name: 'Sarah Johnson', role: 'Marketing', credits: 320, percentage: 13 },
-  { name: 'Mike Wilson', role: 'Developer', credits: 290, percentage: 12 },
-  { name: 'Lisa Chen', role: 'Designer', credits: 250, percentage: 10 }
-]
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "topUsers": [
-      {
-        "userId": "user_789",
-        "name": "John Smith",
-        "role": "Designer",
-        "creditsUsed": 450,
-        "percentage": 18,
-        "generationCount": 450
-      }
-    ],
-    "totalCreditsUsed": 2450
-  }
-}
-```
-
----
-
-## 📰 Public Content (No Auth Required)
-
-### 27. Get Blog Posts
-
+### Get Blog Posts
 **Endpoint:** `GET /api/blog/posts`
 
-**Point of Use:** `/app/blog/page.tsx`
+**Point of Use:** Blog Page (`/app/blog/page.tsx`)
+
+**Query Parameters:**
+- `page` (number, default: 1)
+- `limit` (number, default: 10)
+- `category` (string, optional) - Filter by category
+- `search` (string, optional) - Search in title/content
+- `sortBy` (string, default: 'publishedAt') - 'publishedAt' | 'views' | 'title'
+- `order` (string, default: 'desc') - 'asc' | 'desc'
 
 **Current Mock Data:**
 ```javascript
@@ -1422,6 +1210,7 @@ const blogPosts = [
     slug: 'bogolanfini-mudcloth',
     title: 'Bògòlanfini',
     excerpt: 'Mudcloth is a traditional handwoven fabric dyed with fermented mud...',
+    content: '<h2>Introduction</h2><p>Full HTML content...</p>',
     image: '/images/blog-bogolan.png',
     category: 'African Art',
     author: { name: 'Dr. Mike Anthony', avatar: '/images/author.jpg' },
@@ -1441,89 +1230,188 @@ const blogPosts = [
     readingTime: '5 Min',
     views: 32000
   }
+  // More posts...
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "posts": [
       {
-        "id": "1",
-        "slug": "bogolanfini-mudcloth",
-        "title": "Bògòlanfini",
-        "excerpt": "Mudcloth is a traditional...",
-        "image": "https://cdn.example.com/blog/bogolan.png",
-        "category": "African Art",
+        "id": "string",
+        "slug": "string",
+        "title": "string",
+        "excerpt": "string",
+        "content": "string (HTML)",
+        "image": "string (URL)",
+        "thumbnail": "string (URL)",
+        "category": "string",
+        "tags": ["string"],
         "author": {
-          "name": "Dr. Mike Anthony",
-          "avatar": "https://cdn.example.com/authors/mike.jpg"
+          "name": "string",
+          "avatar": "string (URL)",
+          "bio": "string"
         },
-        "publishedAt": "2025-01-15T00:00:00Z",
-        "readingTime": "7 Min",
-        "views": 50000
+        "publishedAt": "ISO 8601 timestamp",
+        "updatedAt": "ISO 8601 timestamp",
+        "readingTime": "string (e.g., '7 Min')",
+        "views": "number",
+        "likes": "number"
       }
     ],
     "pagination": {
-      "currentPage": 1,
-      "totalPages": 10,
-      "totalPosts": 24
+      "currentPage": "number",
+      "totalPages": "number",
+      "totalPosts": "number",
+      "hasNext": "boolean",
+      "hasPrev": "boolean"
     }
   }
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Posts retrieved
+- `400 Bad Request` - Invalid parameters
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 28. Get Single Blog Post
+### Get Single Blog Post
+**Endpoint:** `GET /api/blog/posts/{slug}`
 
-**Endpoint:** `GET /api/blog/posts/bogolanfini-mudcloth`
+**Point of Use:** Blog Post Page (`/app/blog/[slug]/page.tsx`)
 
-**Point of Use:** `/app/blog/[slug]/page.tsx`
-
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "post": {
-      "id": "1",
-      "slug": "bogolanfini-mudcloth",
-      "title": "Bògòlanfini",
-      "content": "<h2>Introduction</h2><p>Full HTML content...</p>",
-      "image": "https://cdn.example.com/blog/bogolan.png",
-      "category": "African Art",
-      "tags": ["mudcloth", "african textiles", "traditional art"],
+      "id": "string",
+      "slug": "string",
+      "title": "string",
+      "excerpt": "string",
+      "content": "string (HTML)",
+      "image": "string (URL)",
+      "category": "string",
+      "tags": ["string"],
       "author": {
-        "name": "Dr. Mike Anthony",
-        "bio": "Expert in African textiles...",
-        "avatar": "https://cdn.example.com/authors/mike.jpg"
+        "id": "string",
+        "name": "string",
+        "avatar": "string (URL)",
+        "bio": "string",
+        "social": {
+          "twitter": "string",
+          "linkedin": "string"
+        }
       },
-      "publishedAt": "2025-01-15T00:00:00Z",
-      "readingTime": "7 Min",
-      "views": 50000
+      "publishedAt": "ISO 8601 timestamp",
+      "updatedAt": "ISO 8601 timestamp",
+      "readingTime": "string",
+      "views": "number",
+      "likes": "number",
+      "seo": {
+        "metaTitle": "string",
+        "metaDescription": "string",
+        "keywords": ["string"]
+      }
     },
     "relatedPosts": [
       {
-        "id": "2",
-        "slug": "kente-cloth-ghana",
-        "title": "Kente Cloth – Ghana",
-        "image": "https://cdn.example.com/blog/kente.png"
+        "id": "string",
+        "slug": "string",
+        "title": "string",
+        "excerpt": "string",
+        "image": "string",
+        "publishedAt": "ISO 8601 timestamp"
       }
     ]
   }
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Post retrieved
+- `404 Not Found` - Post not found
+- `500 Internal Server Error` - Server error
+
+**Notes:**
+- Should increment view count on each request
+- Consider caching for performance
+
 ---
 
-### 29. Get FAQ
+### Get Blog Categories
+**Endpoint:** `GET /api/blog/categories`
 
+**Point of Use:** Blog page filters
+
+**Expected Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "categories": [
+      {
+        "id": "string",
+        "name": "string",
+        "slug": "string",
+        "description": "string",
+        "postCount": "number"
+      }
+    ]
+  }
+}
+```
+
+**Status Codes:**
+- `200 OK` - Categories retrieved
+- `500 Internal Server Error` - Server error
+
+---
+
+### Subscribe to Newsletter
+**Endpoint:** `POST /api/newsletter/subscribe`
+
+**Point of Use:** Blog page banner, Footer
+
+**Request:**
+```json
+{
+  "email": "string"
+}
+```
+
+**Expected Response:**
+```json
+{
+  "success": true,
+  "message": "Successfully subscribed to newsletter"
+}
+```
+
+**Status Codes:**
+- `200 OK` - Subscribed successfully
+- `400 Bad Request` - Invalid email
+- `409 Conflict` - Email already subscribed
+- `500 Internal Server Error` - Server error
+
+---
+
+## FAQ & Help
+
+### Get FAQ Items
 **Endpoint:** `GET /api/faq`
 
-**Point of Use:** `/app/faq/page.tsx`
+**Point of Use:** FAQ Page (`/app/faq/page.tsx`)
+
+**Query Parameters:**
+- `category` (string, optional) - Filter by category
+- `search` (string, optional) - Search in questions/answers
 
 **Current Mock Data:**
 ```javascript
@@ -1548,120 +1436,188 @@ const faqItems = [
     question: 'Can I freely use generated illustrations for commercials?',
     answer: 'Yes! All illustrations generated with illustro can be used for commercial purposes...'
   }
+  // More FAQs...
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
     "faqs": [
       {
-        "id": "1",
-        "question": "Can I use illustro for free?",
-        "answer": "Yes, totally! The Basic plan is free...",
-        "category": "Pricing",
-        "order": 1,
-        "helpful": 245
+        "id": "string",
+        "question": "string",
+        "answer": "string",
+        "category": "string",
+        "order": "number",
+        "helpful": "number (vote count)"
       }
     ],
-    "categories": ["Pricing", "Features", "Technical", "Licensing"]
+    "categories": ["string"]
   }
 }
 ```
 
+**Status Codes:**
+- `200 OK` - FAQs retrieved
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 30. Get Company Info
+### Vote FAQ as Helpful
+**Endpoint:** `POST /api/faq/{faqId}/helpful`
 
-**Endpoint:** `GET /api/company/about`
+**Point of Use:** FAQ page - "Was this helpful?" buttons
 
-**Point of Use:** `/app/company/page.tsx`
+**Request:**
+```json
+{
+  "helpful": "boolean"
+}
+```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
-  "data": {
-    "company": {
-      "name": "Craftdash Ltd",
-      "tagline": "Culture Illustro",
-      "founded": "2024",
-      "mission": "To document and celebrate African cultural heritage through AI-powered illustrations",
-      "vision": "Preserving 3000+ African ethnic groups through culturally accurate art",
-      "stats": {
-        "ethnicGroups": 3000,
-        "illustrations": 50000,
-        "users": 10000,
-        "countries": 54
-      }
-    }
-  }
+  "message": "Thank you for your feedback"
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Vote recorded
+- `404 Not Found` - FAQ not found
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 31. Get Team Members
+### Get Help Categories
+**Endpoint:** `GET /api/help/categories`
 
-**Endpoint:** `GET /api/company/team`
-
-**Point of Use:** Company page - Team section
+**Point of Use:** Help Page (`/app/help/page.tsx`)
 
 **Current Mock Data:**
 ```javascript
-const teamMembers = [
-  { id: '1', name: 'June Smith', role: 'Project Manager', image: '/images/team-1.png' },
-  { id: '2', name: 'Kiss Kington', role: 'Architecture Head', image: '/images/team-2.png' },
-  { id: '3', name: 'Paul James', role: 'Company Secretary', image: '/images/team-3.png' }
+const helpCategories = [
+  { id: '1', title: 'Getting Started', description: 'Getting started by integrating payments', articles: 4 },
+  { id: '2', title: 'How to ?', description: 'Getting started by integrating payments', articles: 4 },
+  { id: '3', title: 'Payments', description: 'Getting started by integrating payments', articles: 4 },
+  { id: '4', title: 'Authentication', description: 'Getting started by integrating payments', articles: 4 },
+  { id: '5', title: 'Cultural sensitivity', description: 'Getting started by integrating payments', articles: 4 },
+  { id: '6', title: 'Security', description: 'Getting started by integrating payments', articles: 4 }
+  // More categories...
 ]
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
   "data": {
-    "team": [
+    "categories": [
       {
-        "id": "1",
-        "name": "June Smith",
-        "role": "Project Manager",
-        "image": "https://cdn.example.com/team/june.png",
-        "bio": "Leading our product vision...",
-        "social": {
-          "linkedin": "https://linkedin.com/in/junesmith",
-          "twitter": "@junesmith"
-        }
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "icon": "string (icon name or URL)",
+        "articleCount": "number",
+        "order": "number"
       }
     ]
   }
 }
 ```
 
+**Status Codes:**
+- `200 OK` - Categories retrieved
+- `500 Internal Server Error` - Server error
+
 ---
 
-### 32. Newsletter Subscribe
+### Get Help Articles
+**Endpoint:** `GET /api/help/articles`
 
-**Endpoint:** `POST /api/newsletter/subscribe`
+**Point of Use:** Help category pages
 
-**Point of Use:** Blog page banner, Footer, Landing page
+**Query Parameters:**
+- `categoryId` (string, optional) - Filter by category
+- `search` (string, optional) - Search articles
+- `page` (number, default: 1)
+- `limit` (number, default: 10)
+
+**Expected Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "articles": [
+      {
+        "id": "string",
+        "title": "string",
+        "slug": "string",
+        "excerpt": "string",
+        "content": "string (Markdown or HTML)",
+        "categoryId": "string",
+        "category": "string",
+        "views": "number",
+        "helpful": "number",
+        "lastUpdated": "ISO 8601 timestamp"
+      }
+    ],
+    "pagination": {
+      "currentPage": "number",
+      "totalPages": "number",
+      "totalArticles": "number"
+    }
+  }
+}
+```
+
+**Status Codes:**
+- `200 OK` - Articles retrieved
+- `500 Internal Server Error` - Server error
+
+---
+
+### Submit Support Ticket
+**Endpoint:** `POST /api/support/ticket`
+
+**Point of Use:** Help/Contact page
 
 **Request:**
 ```json
 {
-  "email": "user@example.com"
+  "name": "string",
+  "email": "string",
+  "subject": "string",
+  "category": "string",
+  "message": "string",
+  "priority": "low | medium | high",
+  "attachments": ["string (URLs)"]
 }
 ```
 
-**Response:**
+**Expected Response:**
 ```json
 {
   "success": true,
-  "message": "Successfully subscribed to newsletter"
+  "data": {
+    "ticket": {
+      "id": "string",
+      "ticketNumber": "string (e.g., 'TICKET-001234')",
+      "status": "open",
+      "createdAt": "ISO 8601 timestamp"
+    }
+  },
+  "message": "Support ticket submitted successfully. We'll get back to you within 24 hours."
 }
 ```
 
+**Status Codes:**
+- `201 Created` - Ticket created
+- `400 Bad Request` - Missing required fields
+- `500 Internal Server Error` - Server error
 
-**Last Updated:** February 16, 2026
+---
